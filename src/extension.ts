@@ -44,7 +44,11 @@ async function renderPreview(
         'frame-src https: http:'
     ].join('; ');
 
-    const baseTag = `<base href="${base}">`;
+    // Respect a base URL explicitly supplied by the page. Inserting our
+    // own <base> before it would override CDN URLs (browsers use the first
+    // base element), breaking otherwise-valid relative asset paths.
+    const hasBaseTag = /<base\b[^>]*>/i.test(html);
+    const baseTag = hasBaseTag ? '' : `<base href="${base}">`;
     const cspTag =
         `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
 
@@ -53,7 +57,7 @@ async function renderPreview(
     if (/<head(?:\s[^>]*)?>/i.test(output)) {
         output = output.replace(
             /<head(?:\s[^>]*)?>/i,
-            match => match + baseTag + cspTag
+            match => match + cspTag + baseTag
         );
     } else {
         output = cspTag + baseTag + output;
