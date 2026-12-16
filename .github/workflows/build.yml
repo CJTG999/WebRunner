@@ -1,5 +1,4 @@
-
-name: Build WebRunner
+name: Build and Release WebRunner
 
 on:
   push:
@@ -32,9 +31,56 @@ jobs:
       - name: Package Web Extension
         run: npx @vscode/vsce package --target web
 
-      - name: Upload VSIX
+      - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
           name: WebRunner-VSIX
           path: "*.vsix"
+          if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Create GitHub Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WebRunner-VSIX
+          path: release-assets
+
+      - name: Create versioned release and start Marketplace publishing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
+          VSIX="$(find release-assets -maxdepth 1 -name '*.vsix' -print -quit)"
+
+          if [ -z "$VSIX" ]; then
+            echo "No VSIX artifact was downloaded."
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Bump package.json version to create another release."
+            exit 0
+          fi
+
+          gh release create "$TAG" "$VSIX" \
+            --target "$GITHUB_SHA" \
+            --title "WebRunner $VERSION" \
+            --generate-notes
+
+          # Releases created with GITHUB_TOKEN do not trigger other workflows.
+          # Dispatch publish.yml explicitly after the release and asset exist.
+          gh workflow run publish.yml --ref main -f tag="$TAG"
