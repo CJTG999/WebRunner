@@ -1,0 +1,56 @@
+
+{
+  "name": "webrunner",
+  "displayName": "WebRunner",
+  "description": "Live HTML, CSS and JavaScript preview for VS Code",
+  "version": "0.1.0",
+  "publisher": "cjshaffer",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "browser": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:webrunner.openPreview",
+    "onCommand:webrunner.openPreviewBeside",
+    "onCommand:webrunner.refreshPreview"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "webrunner.openPreview",
+        "title": "WebRunner: Open Preview"
+      },
+      {
+        "command": "webrunner.openPreviewBeside",
+        "title": "WebRunner: Open Preview Beside"
+      },
+      {
+        "command": "webrunner.refreshPreview",
+        "title": "WebRunner: Refresh Preview"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "webrunner.openPreviewBeside",
+          "when": "resourceLangId == html",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0",
+    "@vscode/vsce": "^4.0.2"
+  }
+}

@@ -1,0 +1,40 @@
+
+name: Build WebRunner
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Compile extension
+        run: npm run compile
+
+      - name: Package Web Extension
+        run: npx @vscode/vsce package --target web
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebRunner-VSIX
+          path: "*.vsix"
+          retention-days: 30
