@@ -1,13 +1,10 @@
-
 import * as vscode from 'vscode';
 
 let preview: vscode.WebviewPanel | undefined;
 let previewDocument: vscode.TextDocument | undefined;
 let saveListener: vscode.Disposable | undefined;
 
-function getBaseUri(
-    document: vscode.TextDocument
-): vscode.Uri {
+function getBaseUri(document: vscode.TextDocument): vscode.Uri {
     return vscode.Uri.joinPath(document.uri, '..');
 }
 
@@ -15,27 +12,10 @@ async function renderPreview(
     panel: vscode.WebviewPanel,
     document: vscode.TextDocument
 ) {
-    const folder = vscode.workspace.getWorkspaceFolder(
-        document.uri
-    );
-
-    if (!folder) {
-        vscode.window.showErrorMessage(
-            'Open an HTML file inside a workspace first.'
-        );
-        return;
-    }
-
     const html = document.getText();
     const base = panel.webview.asWebviewUri(
         getBaseUri(document)
     ).toString() + '/';
-
-    const nonce = Array.from(
-        { length: 32 },
-        () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-            .charAt(Math.floor(Math.random() * 62))
-    ).join('');
 
     const csp = [
         "default-src 'none'",
@@ -44,29 +24,23 @@ async function renderPreview(
         `script-src ${panel.webview.cspSource} 'unsafe-inline' https:`,
         `connect-src ${panel.webview.cspSource} https: http: wss: ws:`,
         `font-src ${panel.webview.cspSource} https: data:`,
-        `frame-src https: http:`
+        'frame-src https: http:'
     ].join('; ');
 
-    let output = html;
-
     const baseTag = `<base href="${base}">`;
+    const cspTag =
+        `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
+
+    let output = html;
 
     if (/<head(?:\s[^>]*)?>/i.test(output)) {
         output = output.replace(
             /<head(?:\s[^>]*)?>/i,
-            match => match + baseTag
+            match => match + baseTag + cspTag
         );
     } else {
-        output = baseTag + output;
+        output = cspTag + baseTag + output;
     }
-
-    const cspTag =
-        `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
-
-    output = output.replace(
-        /<head(?:\s[^>]*)?>/i,
-        match => match + cspTag
-    );
 
     panel.webview.html = output;
 }
@@ -84,7 +58,17 @@ function openPreview(
         return;
     }
 
-    previewDocument = editor.document;
+    const document = editor.document;
+    const workspaceFolder = vscode.workspace.getWorkspaceFolder(
+        document.uri
+    );
+
+    // A single HTML file opened without a workspace is supported too.
+    // In that case, restrict the webview to the file's containing folder.
+    const resourceRoot = workspaceFolder?.uri ?? getBaseUri(document);
+    const fileName = document.uri.path.split('/').pop() || 'index.html';
+
+    previewDocument = document;
 
     if (preview) {
         preview.reveal(
@@ -95,17 +79,13 @@ function openPreview(
     } else {
         preview = vscode.window.createWebviewPanel(
             'webrunner.preview',
-            `Preview: ${editor.document.fileName.split('/').pop()}`,
+            `Preview: ${fileName}`,
             beside
                 ? vscode.ViewColumn.Beside
                 : vscode.ViewColumn.Active,
             {
                 enableScripts: true,
-                localResourceRoots: [
-                    vscode.workspace.getWorkspaceFolder(
-                        editor.document.uri
-                    )!.uri
-                ]
+                localResourceRoots: [resourceRoot]
             }
         );
 
@@ -120,21 +100,20 @@ function openPreview(
     saveListener?.dispose();
 
     saveListener = vscode.workspace.onDidSaveTextDocument(
-        document => {
+        savedDocument => {
             if (
                 preview &&
                 previewDocument &&
-                document.uri.toString() ===
+                savedDocument.uri.toString() ===
                     previewDocument.uri.toString()
             ) {
-                renderPreview(preview, document);
+                void renderPreview(preview, savedDocument);
             }
         }
     );
 
     context.subscriptions.push(saveListener);
-
-    renderPreview(preview, editor.document);
+    void renderPreview(preview, document);
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -153,10 +132,7 @@ export function activate(context: vscode.ExtensionContext) {
             'webrunner.refreshPreview',
             async () => {
                 if (preview && previewDocument) {
-                    await renderPreview(
-                        preview,
-                        previewDocument
-                    );
+                    await renderPreview(preview, previewDocument);
                 }
             }
         )
