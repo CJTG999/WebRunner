@@ -8,14 +8,31 @@ function getBaseUri(document: vscode.TextDocument): vscode.Uri {
     return vscode.Uri.joinPath(document.uri, '..');
 }
 
+function getWebviewDirectoryUri(
+    webview: vscode.Webview,
+    directory: vscode.Uri
+): string {
+    // Add the trailing slash to the URI path BEFORE converting it.
+    // asWebviewUri() may produce a URL containing a query string in web
+    // editors, so appending "/" to the converted string breaks the URL.
+    const directoryWithSlash = directory.with({
+        path: directory.path.endsWith('/')
+            ? directory.path
+            : directory.path + '/'
+    });
+
+    return webview.asWebviewUri(directoryWithSlash).toString();
+}
+
 async function renderPreview(
     panel: vscode.WebviewPanel,
     document: vscode.TextDocument
 ) {
     const html = document.getText();
-    const base = panel.webview.asWebviewUri(
+    const base = getWebviewDirectoryUri(
+        panel.webview,
         getBaseUri(document)
-    ).toString() + '/';
+    );
 
     const csp = [
         "default-src 'none'",
